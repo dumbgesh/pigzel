@@ -2,7 +2,6 @@
 
 import json
 import logging
-import re
 
 from pydantic import ValidationError
 
@@ -17,16 +16,34 @@ from .prompts import SYSTEM_PROMPT, build_creative_intelligence_prompt
 
 logger = logging.getLogger(__name__)
 
-_CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.DOTALL | re.IGNORECASE)
+_INITIAL_TEMPERATURE = 0.7
+_REPAIR_TEMPERATURE = 0.2
 
 
 def _extract_json_text(raw_text: str) -> str:
-    """Strip optional markdown code fences around JSON responses."""
+    """Extract a JSON object from plain, fenced, or prose-wrapped model output."""
     cleaned = raw_text.strip()
-    match = _CODE_FENCE_RE.match(cleaned)
-    if match:
-        return match.group(1).strip()
-    return cleaned
+    if not cleaned:
+        return cleaned
+
+    start = cleaned.find("{")
+    if start == -1:
+        return cleaned
+
+    _, end = json.JSONDecoder().raw_decode(cleaned, start)
+    return cleaned[start:end]
+
+
+def _format_validation_error(exc: json.JSONDecodeError | ValidationError) -> str:
+    """Format JSON or schema errors into concise, actionable retry feedback."""
+    if isinstance(exc, json.JSONDecodeError):
+        return f"Invalid JSON syntax at line {exc.lineno}, column {exc.colno}: {exc.msg}"
+
+    lines = []
+    for err in exc.errors(include_url=False):
+        loc = ".".join(str(part) for part in err.get("loc", ())) or "<root>"
+        lines.append(f"- {loc}: {err.get('msg', 'Invalid value')}")
+    return "\n".join(lines)
 
 
 class CreativeIntelligenceAgent:
@@ -57,18 +74,20 @@ class CreativeIntelligenceAgent:
             metadata["desired_duration_seconds"] = str(brief.desired_duration_seconds)
 
         for attempt in range(self._max_retries + 1):
+            temperature = _INITIAL_TEMPERATURE if attempt == 0 else _REPAIR_TEMPERATURE
             user_prompt = build_creative_intelligence_prompt(brief, validation_error=last_error)
             request = LLMRequest(
                 system_prompt=SYSTEM_PROMPT,
                 user_prompt=user_prompt,
-                temperature=0.7,
+                temperature=temperature,
+                response_format="json_object",
                 metadata=metadata,
             )
 
             response = await self._llm.generate(request)
-            json_text = _extract_json_text(response.raw_text)
 
             try:
+                json_text = _extract_json_text(response.raw_text)
                 raw_data = json.loads(json_text)
                 payload = CreativeIntelligencePayload.model_validate(raw_data)
                 return CreativeIntelligenceResult(
@@ -78,7 +97,7 @@ class CreativeIntelligenceAgent:
                     is_mock=response.is_mock,
                 )
             except (json.JSONDecodeError, ValidationError) as exc:
-                last_error = str(exc)
+                last_error = _format_validation_error(exc)
                 logger.warning(
                     "CreativeIntelligenceAgent validation failed (attempt %d/%d): %s",
                     attempt + 1,
