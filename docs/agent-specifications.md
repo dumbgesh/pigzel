@@ -8,14 +8,15 @@ The three stages represent **pipeline responsibilities**, not a restriction to t
 
 ## Stage 1 — Creative Intelligence Agent (`backend/app/agents/creative`)
 
-> **Status**: Implemented (with `MockLLMProvider`).
+> **Status**: Implemented (with `MockLLMProvider` and `OpenRouterLLMProvider`), integrated with `WorkflowOrchestrator`.
 
 ### Implemented Components
-- **Schemas (`backend/app/schemas/creative.py`)**: `VideoFormat`, `CreativeBrief`, `CreativeConcept`, `CreativeDirection`, `CreativeIntelligencePayload`, and `CreativeIntelligenceResult`.
-- **Ingestion (`backend/app/ingestion/brief_normalizer.py`)**: `normalize_brief` cleans and validates incoming `CreativeBrief` inputs.
-- **Prompts (`backend/app/agents/creative/prompts.py`)**: Separated `SYSTEM_PROMPT` and `build_creative_intelligence_prompt()`.
-- **Agent (`backend/app/agents/creative/agent.py`)**: `CreativeIntelligenceAgent` calls `LLMProvider`, parses JSON, validates against `CreativeIntelligencePayload` (3 unique concepts + matching `recommended_concept_id`), retries up to 2 times on validation errors, and attaches gateway provenance (`provider_name`, `model_name`, `is_mock`).
-- **API (`backend/app/api/v1/creative.py`)**: `POST /api/v1/creative/concepts`.
+- **Schemas (`backend/app/schemas/creative.py`, `workflow.py`)**: `VideoFormat`, `CreativeBrief`, `CreativeConcept`, `CreativeDirection`, `CreativeIntelligencePayload`, `CreativeIntelligenceResult`, plus `ProjectRead`, `ProjectVersionRead`, `ApprovalRead`, `WorkflowExecutionRead`, and `WorkflowStatusRead`.
+- **Ingestion (`backend/app/ingestion/brief_normalizer.py`)**: `normalize_brief` cleans, validates, and deduplicates `constraints` and `reference_materials`.
+- **Prompts (`backend/app/agents/creative/prompts.py`)**: Separated `SYSTEM_PROMPT` and `build_creative_intelligence_prompt()` (supporting `revision_feedback` and validation-retry context).
+- **Agent (`backend/app/agents/creative/agent.py`)**: `CreativeIntelligenceAgent` calls `LLMProvider`, extracts JSON via `json.JSONDecoder.raw_decode`, validates against `CreativeIntelligencePayload` (3 unique concepts + matching `recommended_concept_id`), retries up to 2 times at lowered temperature (`0.2`), and attaches gateway provenance (`provider_name`, `model_name`, `is_mock`).
+- **Orchestrator & Persistence (`backend/app/orchestrator/`, `backend/app/storage/`)**: `WorkflowOrchestrator` manages the Gate 1 state machine, immutable `ProjectVersion` creation, append-only `Approval` records, `WorkflowExecution` audit logs, and SQLAlchemy 2.x + Alembic persistence.
+- **API (`backend/app/api/v1/creative.py`, `projects.py`)**: Stateless `POST /api/v1/creative/concepts` and stateful `/api/v1/projects/...` Gate 1 lifecycle endpoints.
 
 ---
 

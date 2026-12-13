@@ -1,6 +1,21 @@
 # Workflow Lifecycle
 
-> **Status**: Finalized lifecycle specification. All stage transitions, data handoffs, approvals, and regeneration semantics are defined below.
+> **Status**: **Gate 1 (Creative Intelligence)** is implemented in `backend/app/orchestrator/workflow.py` and `state_machine.py` with SQLAlchemy 2.x + Alembic persistence. Stages 2 and 3 below remain planned.
+
+## Implemented Gate 1 State Machine
+
+```text
+project_created ──► brief_submitted ──► generation_pending ──► concepts_ready_for_review
+                         ▲                     │                        │          │
+                         │                     ▼                        ▼          ▼
+                         └──────────── generation_failed ◄── regeneration_pending  direction_approved
+                                               ▲                        ▲
+                                               └──── revision_requested ┘
+```
+
+- **Optimistic Concurrency**: `ProjectModel.row_version` prevents concurrent mutations from silently overwriting one another (`ConflictError` → HTTP `409`).
+- **Idempotency**: Optional `idempotency_key` on `/generate`, `/regenerate`, `/revision`, and `/approve` prevents duplicate versions or approvals on retried requests.
+- **Externalized AI Calls**: `CreativeIntelligenceAgent.run()` executes strictly outside open DB transactions so SQLite/PostgreSQL connections are never held during LLM inference.
 
 ## End-to-End Pipeline
 
