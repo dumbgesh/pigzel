@@ -23,3 +23,15 @@ class ProviderResponseError(PigzelError):
 
 class AgentOutputValidationError(PigzelError):
     """Raised when an agent fails to produce schema-valid output after retries."""
+
+
+class ResourceNotFoundError(PigzelError):
+    """Raised when a requested project, version, or approval resource does not exist."""
+
+
+class InvalidStateTransitionError(PigzelError):
+    """Raised when an operation is invalid for the current workflow state."""
+
+
+class ConflictError(PigzelError):
+    """Raised on concurrent modification conflicts or duplicate/ineligible operations."""
