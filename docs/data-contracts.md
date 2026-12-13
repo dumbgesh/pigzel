@@ -1,6 +1,6 @@
 # Data Contracts
 
-> **Status**: Core domain entity specifications. Designed for direct implementation in `backend/app/schemas/` using Pydantic v2.
+> **Status**: `Project`, `ProjectVersion`, `CreativeBrief`, `CreativeConcept`, `CreativeDirection`, `Approval`, and `WorkflowExecution` are **implemented** in `backend/app/schemas/creative.py`, `backend/app/schemas/workflow.py`, and `backend/app/storage/models.py`. `Storyboard`, `Scene`, `GenerationJob`, and `GeneratedAsset` remain **contract-only** (not yet persisted or executed).
 
 ## Entity Relationship Overview
 

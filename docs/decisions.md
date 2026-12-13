@@ -57,3 +57,15 @@ This log records key architectural decisions, their context, and rationale.
 - **Context**: Early drafts used slightly varying names across documents (e.g., `ProjectBrief` vs `CreativeBrief`, `SceneSpec` vs `Scene`).
 - **Decision**: Standardize all modules and documentation on the canonical entity set defined in [data-contracts.md](data-contracts.md): `Project`, `ProjectVersion`, `CreativeBrief`, `CreativeConcept`, `CreativeDirection`, `Storyboard`, `Scene`, `GenerationJob`, `GeneratedAsset`, and `Approval`.
 - **Rationale**: Eliminates ambiguity between design docs, API schemas, and agent implementations.
+
+## ADR-010: SQLAlchemy 2.x and Alembic Persistence with Externalized AI Calls
+- **Status**: Accepted (supersedes the temporary filesystem JSON portion of ADR-006 for workflow metadata)
+- **Context**: Gate 1 requires relational integrity, version uniqueness, append-only approvals, and reproducible migrations across SQLite (local) and PostgreSQL (production), while LLM calls can take 20+ seconds.
+- **Decision**: Use synchronous SQLAlchemy 2.x + Alembic (`backend/app/storage/database.py`, `models.py`) with explicit `session.begin()` transaction boundaries, and run `CreativeIntelligenceAgent.run()` strictly outside open DB transactions (between Transaction 1 `*_pending` lock and Transaction 2 result/failure persistence).
+- **Rationale**: Prevents SQLite write-lock contention and connection-pool exhaustion during long AI calls while guaranteeing ACID durability and migration reproducibility.
+
+## ADR-011: Optimistic Concurrency and Idempotency Keys for Gate 1 Mutations
+- **Status**: Accepted
+- **Context**: Concurrent or retried HTTP requests to generate, revise, or approve a version could otherwise create duplicate versions or overwrite state transitions.
+- **Decision**: Enforce compare-and-swap updates on `projects.row_version` (`ConflictError` → HTTP `409`) and optional `idempotency_key` unique constraints on `project_versions` and `approvals`.
+- **Rationale**: Protects version and approval integrity on a single-node relational database without introducing distributed locks or message brokers.

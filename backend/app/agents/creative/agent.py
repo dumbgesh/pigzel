@@ -55,7 +55,12 @@ class CreativeIntelligenceAgent:
         self._llm = llm_provider
         self._max_retries = max_retries
 
-    async def run(self, brief: CreativeBrief) -> CreativeIntelligenceResult:
+    async def run(
+        self,
+        brief: CreativeBrief,
+        *,
+        revision_feedback: str | None = None,
+    ) -> CreativeIntelligenceResult:
         """Execute Stage 1 against the configured LLM provider and validate the output."""
         last_error: str | None = None
         idea_preview = brief.idea[:80].strip()
@@ -75,7 +80,11 @@ class CreativeIntelligenceAgent:
 
         for attempt in range(self._max_retries + 1):
             temperature = _INITIAL_TEMPERATURE if attempt == 0 else _REPAIR_TEMPERATURE
-            user_prompt = build_creative_intelligence_prompt(brief, validation_error=last_error)
+            user_prompt = build_creative_intelligence_prompt(
+                brief,
+                validation_error=last_error,
+                revision_feedback=revision_feedback,
+            )
             request = LLMRequest(
                 system_prompt=SYSTEM_PROMPT,
                 user_prompt=user_prompt,

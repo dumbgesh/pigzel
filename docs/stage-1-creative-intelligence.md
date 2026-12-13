@@ -1,54 +1,43 @@
 # Stage 1 Specification — Creative Intelligence
 
-> **Status**: Implementation-ready specification for Milestone 2 (`backend/app/agents/creative`).
+> **Status**: Implemented (Milestone 2 / Workflow Foundation). See `backend/app/agents/creative/`, `backend/app/schemas/creative.py`, and `backend/app/orchestrator/workflow.py`.
 
 ## 1. Purpose
 
-The **Creative Intelligence Agent** transforms a validated `CreativeBrief` (and any ingested reference context) into **three distinct creative concepts** and a **recommended creative direction**, returning schema-validated output ready for Human Approval Gate 1.
+The **Creative Intelligence Agent** transforms a validated `CreativeBrief` (and any optional `revision_feedback`) into **three distinct creative concepts** and a **recommended creative direction**, returning schema-validated output ready for Human Approval Gate 1.
 
 ---
 
 ## 2. Input Brief Structure (`CreativeBrief`)
 
-Normalized by `backend/app/ingestion` before reaching the agent:
+Normalized by `backend/app/ingestion/brief_normalizer.py` before reaching the agent:
 
 - **Required**:
-  - `idea` (`str`, non-empty, trimmed, e.g., min 10 chars, max 4000 chars)
-  - `format` (`ad | social | promo | explainer | short_film | brand_film | custom`)
+  - `idea` (`str`, non-empty, trimmed, min 5 chars, max 4000 chars)
 - **Optional (with sensible defaults for Simple Mode)**:
-  - `target_duration_seconds` (`int | None`, must be `> 0` and `<= 1800` if provided)
-  - `aspect_ratio` (`str`, default `"16:9"`, validated `<width>:<height>` with positive integers such as `"16:9"`, `"9:16"`, `"1:1"`, `"4:5"`)
+  - `project_name` (`str | None`)
+  - `video_type` (`VideoFormat`: `ad | social | promo | explainer | short_film | brand_film | custom`, default `custom`)
+  - `objective` (`str | None`)
   - `target_audience` (`str | None`)
-  - `tone` (`str | None`)
+  - `platform` (`str | None`)
+  - `desired_duration_seconds` (`int | None`, `> 0` and `<= 1800` if provided)
+  - `aspect_ratio` (`str`, default `"16:9"`, validated `<width>:<height>` with positive integers)
+  - `tone_and_style` (`str | None`)
+  - `language` (`str`, default `"en"`, 2–20 chars)
+  - `brand_or_product_info` (`str | None`)
   - `constraints` (`list[str]`, default `[]`, deduplicated case-insensitively during ingestion)
-  - `reference_notes` (`list[str]`, default `[]`, deduplicated case-insensitively during ingestion)
-  - `reference_asset_uris` (`list[str]`, default `[]`)
-
-### Reference Material & Context
-- Text notes, brand guidelines, and links/URIs to uploaded reference files are normalized by `backend/app/ingestion` into `reference_notes` and `reference_asset_uris`.
-- For Milestone 2, text-based `reference_notes` are injected directly into the structured prompt context; `reference_asset_uris` are preserved in the brief metadata for multimodal/downstream use.
+  - `reference_materials` (`list[str]`, default `[]`, deduplicated case-insensitively during ingestion)
 
 ---
 
 ## 3. Expected Output Structure (`CreativeIntelligenceResult`)
 
-The agent returns a single validated Pydantic v2 object containing:
-
 1. **`concepts`**: `list[CreativeConcept]` — **exactly 3** distinct concepts:
-   - `id` (`str`, e.g. `"concept_1"`, `"concept_2"`, `"concept_3"`)
-   - `title` (`str`, concise title)
-   - `premise` (`str`, core creative hook)
-   - `narrative_arc` (`str`, beginning → middle → end)
-   - `visual_style` (`str`, visual aesthetic & mood)
-   - `audio_style` (`str`, voiceover/music/SFX direction)
-   - `rationale` (`str`, why it satisfies the brief)
-2. **`direction`**: `CreativeDirection` — the recommended direction:
-   - `selected_concept_id` (`str`, must match one of the 3 `concepts[i].id` values)
-   - `narrative_summary` (`str`)
-   - `pacing_guidance` (`str`)
-   - `visual_guidelines` (`str`)
-   - `audio_guidelines` (`str`)
-   - `production_instructions` (`list[str]`, `>= 1` actionable items for Stage 2 & 3)
+   - `id`, `title`, `core_idea`, `creative_approach`, `narrative_summary`, `target_audience`, `tone`, `visual_direction`, `key_message`, `suggested_duration_seconds`, `reasoning`
+2. **`recommended_concept_id`** (`str`) & **`recommendation_explanation`** (`str`)
+3. **`direction`**: `CreativeDirection`:
+   - `selected_concept_id` (must match `recommended_concept_id`), `narrative_summary`, `pacing_guidance`, `visual_guidelines`, `audio_guidelines`, `production_instructions` (`>= 1` non-empty item)
+4. **Provenance**: `provider_name`, `model_name`, `is_mock` (`bool`)
 
 ### Three Distinct Concepts Requirement
 - Prompts and validation must ensure the 3 concepts explore genuinely different creative angles (e.g., different narrative framing, emotional tone, or visual treatment) rather than minor wording variations.
@@ -74,7 +63,7 @@ Enforced via Pydantic v2 in `backend/app/schemas`:
 | :--- | :--- |
 | **Invalid `CreativeBrief` input** | Rejected in Ingestion/API layer with HTTP `422` and structured field errors. |
 | **LLM returns invalid JSON or fails Pydantic validation** | Agent performs up to **2 bounded retries**, appending the exact validation error to guide correction. If still invalid, raises `AgentOutputValidationError`. |
-| **Provider timeout / rate limit / 5xx** | `ModelGateway` raises normalized `ProviderTransientError` (or `ProviderAuthError` / `ProviderConfigError`). Orchestrator marks version/step `failed` with traceable error metadata; no silent fallback to fake data in production. |
+| **Provider timeout / rate limit / 5xx** | `ModelGateway` raises normalized `ProviderTransientError` (or `ProviderConfigError` / `ProviderResponseError`). `WorkflowOrchestrator` records `WorkflowExecution(status="failed")` and transitions `Project.status` to `generation_failed` without corrupting prior versions. |
 
 ---
 
@@ -96,18 +85,11 @@ Keep the abstraction minimal and typed (using `typing.Protocol`):
 ```python
 class LLMProvider(Protocol):
     provider_name: str
+    is_mock: bool
 
-    async def generate_structured(
-        self,
-        *,
-        system_prompt: str,
-        user_prompt: str,
-        response_schema: type[T],
-        model: str | None = None,
-        temperature: float = 0.7,
-    ) -> LLMResponse[T]: ...
+    async def generate(self, request: LLMRequest) -> LLMTextResponse: ...
 ```
 
-- **MockLLMProvider**: Deterministic in-memory provider for unit and integration tests (no network calls, no API keys).
-- **OpenAICompatibleLLMProvider**: Lightweight `httpx.AsyncClient` adapter supporting hosted open-weight inference APIs and local OpenAI-compatible servers via `PIGZEL_LLM_BASE_URL`, `PIGZEL_LLM_API_KEY`, and `PIGZEL_LLM_MODEL`.
+- **MockLLMProvider** (`mock_provider.py`): Deterministic in-memory provider (`is_mock=True`) for local development and tests.
+- **OpenRouterLLMProvider** (`openrouter_provider.py`): Asynchronous `httpx.AsyncClient` adapter for OpenRouter Chat Completions (`PIGZEL_LLM_PROVIDER=openrouter`) with Bearer auth, `json_object` mode, error mapping, and bounded exponential backoff for transient errors.
 - No heavy LLM orchestration frameworks (e.g., LangChain, LlamaIndex, CrewAI) are used.

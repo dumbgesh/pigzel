@@ -20,14 +20,15 @@ Each stage includes human review and approval.
 
 | Component | Status |
 |---|---|
-| Backend foundation | Implemented |
-| Creative Intelligence | Partially implemented |
-| Storyboard Director | Planned |
-| Production Planner | Planned |
+| Backend foundation & SQLite/PostgreSQL persistence | Implemented |
+| Creative Intelligence (Mock + OpenRouter) | Implemented |
+| Gate 1 workflow orchestrator, versions & approvals | Implemented |
+| Storyboard Director | Planned (contracts only) |
+| Production Planner | Planned (contracts only) |
 | Frontend | Planned |
 | Media generation | Planned |
 
-The current Creative Intelligence implementation uses a mock LLM provider for development and testing. Live AI model integration is not yet available.
+Stage 1 (Creative Intelligence) supports both `MockLLMProvider` (default for local development and offline testing) and `OpenRouterLLMProvider` (`PIGZEL_LLM_PROVIDER=openrouter`), backed by SQLAlchemy 2.x + Alembic persistence for projects, immutable versions, revisions, and approvals.
 
 ## Technology
 
@@ -49,6 +50,13 @@ git clone https://github.com/dumbgesh/pigzel.git
 cd pigzel/backend
 
 pip install -e ".[dev]"
+```
+
+### Run database migrations
+
+```bash
+cd backend
+alembic upgrade head
 ```
 
 ### Run the backend
@@ -73,6 +81,9 @@ pytest -v
 - [Product Requirements](docs/product-requirements.md)
 - [Data Contracts](docs/data-contracts.md)
 - [Agent Specifications](docs/agent-specifications.md)
+- [Stage 1 Spec — Creative Intelligence](docs/stage-1-creative-intelligence.md)
+- [Stage 2 Spec — Visual Planning](docs/stage-2-visual-planning.md)
+- [Stage 3 Spec — Video Production](docs/stage-3-video-production.md)
 - [Development Roadmap](docs/roadmap.md)
 - [Model Strategy](docs/model-strategy.md)
 - [Workflow](docs/workflow.md)

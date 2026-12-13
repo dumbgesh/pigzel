@@ -46,6 +46,7 @@ Rules:
 def build_creative_intelligence_prompt(
     brief: CreativeBrief,
     validation_error: str | None = None,
+    revision_feedback: str | None = None,
 ) -> str:
     """Render the user prompt from a normalized CreativeBrief."""
     lines = [
@@ -78,6 +79,19 @@ def build_creative_intelligence_prompt(
     if brief.reference_materials:
         lines.append("Reference Materials (context):")
         lines.extend(f"- {item}" for item in brief.reference_materials)
+
+    if revision_feedback:
+        lines.extend(
+            [
+                "",
+                "REVISION FEEDBACK FROM HUMAN REVIEW:",
+                revision_feedback,
+                (
+                    "Incorporate this feedback while generating three distinct concepts and a "
+                    "recommended direction."
+                ),
+            ]
+        )
 
     if validation_error:
         lines.extend(

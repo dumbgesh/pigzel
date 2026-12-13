@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status**: Finalized baseline architecture. Components described below define the target modular design and strict boundaries; implementation begins in Milestone 2.
+> **Status**: Gate 1 (Creative Intelligence, Workflow Orchestrator, SQLAlchemy 2.x + Alembic persistence, and `/api/v1/projects` API) is **implemented**. Stage 2 (Storyboard Director), Stage 3 (Production Planner / Media Processing), and the Next.js Frontend remain **planned**.
 
 ## High-Level Overview
 
