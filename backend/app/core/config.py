@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = Field(default=60.0, gt=0)
     llm_max_retries: int = Field(default=2, ge=0, le=5)
 
+    # Database configuration
+    database_url: str = Field(
+        default=f"sqlite:///{(PROJECT_ROOT / 'pigzel.db').as_posix()}",
+        description="SQLAlchemy database connection URL.",
+    )
+    database_echo: bool = Field(default=False, description="Enable SQLAlchemy SQL echo logging.")
+
 
 @lru_cache
 def get_settings() -> Settings:
